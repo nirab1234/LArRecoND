@@ -1,9 +1,10 @@
 <pandora>
-    <!-- TMS, 3D track-hit input (DataFormat TMSRECOTRACK), batch (no event displays).
-         Step 1: only the pre-processing, which sorts the hits into lists; clustering and the cluster dump come in step 3. -->
+    <!-- TMS, 3D track-hit input (DataFormat TMSRECOTRACK), batch (no event displays): pre-processing, 3D clustering, and
+         every event's hits and clusters written to a ROOT tree by LArTMSClusterDump, to validate Pandora's own clusters
+         against the truth (validation/tmsClusterValidation.C). -->
 
     <!-- GLOBAL SETTINGS -->
-    <IsMonitoringEnabled>false</IsMonitoringEnabled>
+    <IsMonitoringEnabled>true</IsMonitoringEnabled>  <!-- needed: the cluster dump writes its tree through monitoring -->
     <ShouldDisplayAlgorithmInfo>false</ShouldDisplayAlgorithmInfo>
     <SingleHitTypeClusteringMode>true</SingleHitTypeClusteringMode>
 
@@ -19,4 +20,18 @@
         <MaxCellLengthScale>5.</MaxCellLengthScale>
     </algorithm>
 
+    <algorithm type = "LArSimpleClusterCreationThreeD">
+        <InputCaloHitListName3D>CaloHitList3D</InputCaloHitListName3D>
+        <OutputClusterListName3D>Clusters3D</OutputClusterListName3D>
+        <ClusteringWindow>30.</ClusteringWindow>  <!-- cm, from a window scan on file 191; the default 0.5 cm is for LAr pixels -->
+    </algorithm>
+
+    <!-- One tree entry per event: every 3D hit with its position, energy, pseudolayer, cluster index and main true particle.
+         The file is opened in UPDATE mode: delete it before a new run. -->
+    <algorithm type = "LArTMSClusterDump">
+        <CaloHitListNames>CaloHitList3D</CaloHitListNames>
+        <ClusterListNames>Clusters3D</ClusterListNames>
+        <FileName>TMSClusters_3D.root</FileName>
+        <TreeName>hits</TreeName>
+    </algorithm>
 </pandora>

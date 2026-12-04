@@ -25,6 +25,7 @@
 #include "larrecond/LArControlFlow/SlicingThreeDAlgorithm.h"
 
 #include "larrecond/LArMonitoring/HierarchyAnalysisAlgorithm.h"
+#include "larrecond/LArMonitoring/TMSClusterDumpAlgorithm.h"
 
 #include "larrecond/LArThreeDReco/LArClusterCreation/CreateTwoDClustersFromThreeDAlgorithm.h"
 #include "larrecond/LArThreeDReco/LArClusterCreation/SimpleClusterCreationThreeDAlgorithm.h"
@@ -51,7 +52,8 @@
     d("LArCandidateVertexCreationThreeD",       CandidateVertexCreationThreeDAlgorithm)                                            \
     d("LArHierarchyAnalysis",                   HierarchyAnalysisAlgorithm)                                                        \
     d("LArCreateMainNDLists",                   CreateMainNDListsAlgorithm)                                                        \
-    d("LArCheatingRockMuonRemoval",             CheatingRockMuonRemovalAlgorithm)
+    d("LArCheatingRockMuonRemoval",             CheatingRockMuonRemovalAlgorithm)                                                  \
+    d("LArTMSClusterDump",                      TMSClusterDumpAlgorithm)
 
 #define LAR_ND_ALGORITHM_TOOL_LIST(d)                                                                                              \
     d("LArEventSlicingThreeD",                  EventSlicingThreeDTool)                                                            \
