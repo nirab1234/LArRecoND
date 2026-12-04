@@ -28,6 +28,7 @@
 #include "larrecond/LArObjects/LArNDEventInput.h"
 #include "larrecond/LArObjects/TMSEventInput.h"
 #include "larrecond/LArObjects/TMSRecoEventInput.h"
+#include "larrecond/LArPlugins/TMSPseudoLayerPlugin.h"
 
 using namespace pandora;
 
@@ -187,6 +188,9 @@ void MainNDPandora::CreatePandoraTPCs()
         nTotalTPCs += tpcGeom.m_TPCs.size();
         std::cout << "nTotalTPCs = " << nTotalTPCs << std::endl;
 
+        // TMS with the dune-tms TMSRECO input: 3D hits in the TMS frame, one pseudo layer per scintillator plane
+        const bool isTMSReco(NDParameters::VolType::TMS == parameters.m_volType && NDParameters::DataFormat::TMSRECOTRACK == parameters.m_dataFormat);
+
         // Create the TPCs for the given & main Pandora instances
         std::map<unsigned int, NDSimpleTPC>::const_iterator tpcIter;
         for (tpcIter = tpcGeom.m_TPCs.begin(); tpcIter != tpcGeom.m_TPCs.end(); ++tpcIter)
@@ -207,8 +211,15 @@ void MainNDPandora::CreatePandoraTPCs()
             }
         } // TPCs
 
-        // TPC transformation plugins for this Pandora instance
-        PANDORA_THROW_RESULT_IF(STATUS_CODE_SUCCESS, !=, PandoraApi::SetPseudoLayerPlugin(*pPandora, new lar_content::LArPseudoLayerPlugin));
+        // TPC transformation plugins for this Pandora instance. TMS: one pseudo layer per scintillator plane, along Pandora z (= TMS z)
+        if (isTMSReco)
+        {
+            PANDORA_THROW_RESULT_IF(STATUS_CODE_SUCCESS, !=, PandoraApi::SetPseudoLayerPlugin(*pPandora, new TMSPseudoLayerPlugin(false)));
+        }
+        else
+        {
+            PANDORA_THROW_RESULT_IF(STATUS_CODE_SUCCESS, !=, PandoraApi::SetPseudoLayerPlugin(*pPandora, new lar_content::LArPseudoLayerPlugin));
+        }
         PANDORA_THROW_RESULT_IF(
             STATUS_CODE_SUCCESS, !=, PandoraApi::SetLArTransformationPlugin(*pPandora, new lar_content::LArRotationalTransformationPlugin));
     } // Pandora instances
