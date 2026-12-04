@@ -29,7 +29,8 @@ public:
     {
         SP = 0,
         SPMC = 1,
-        TMSMC = 2
+        TMSMC = 2,
+	TMSRECOTRACK = 3 ///< dune-tms TMSRECO file: 3D hits from the track hits (Reco_Tree TrackHitPos), truth from the RecoHits
     };
 
     /**
@@ -83,7 +84,9 @@ public:
     bool m_useLArTPC;        ///< Create LArTPC-like LArCaloHits with U,V,W views
     float m_voxelWidth;      ///< Voxel box width (cm), default = 0.4 cm
     float m_lengthScale;     ///< The scaling factor to set all lengths to cm
+    float m_geomLengthScale; ///< The scaling factor to set the geometry file's lengths to cm (1 for a cm geometry, 0.1 for mm)
     float m_energyScale;     ///< The scaling factor to set all energies to GeV
+    bool m_eventPerSlice; ///< TMSRECOTRACK input; one Pandora event per dune-tms slice (default= false: one per spill)
 
     int m_nEventsToProcess; ///< The number of events to process (default all events)
     int m_nEventsToSkip;    ///< The number of events to skip
@@ -121,7 +124,9 @@ inline NDParameters::NDParameters() :
     m_useLArTPC(true),
     m_voxelWidth(0.4f),
     m_lengthScale(1.f),
+    m_geomLengthScale(1.f),
     m_energyScale(1.f),
+    m_eventPerSlice(false),
     m_nEventsToProcess(-1),
     m_nEventsToSkip(0),
     m_maxNHits(-1),
@@ -144,6 +149,7 @@ inline NDParameters::NDParameters() :
     m_DataFormatMap.insert(std::make_pair("SP", DataFormat::SP));
     m_DataFormatMap.insert(std::make_pair("SPMC", DataFormat::SPMC));
     m_DataFormatMap.insert(std::make_pair("TMSMC", DataFormat::TMSMC));
+    m_DataFormatMap.insert(std::make_pair("TMSRECOTRACK", DataFormat::TMSRECOTRACK));
 }
 
 inline bool NDParameters::SetRecoOption(const std::string &recoOption)

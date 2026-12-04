@@ -27,6 +27,7 @@
 #include "larrecond/LArNDContent.h"
 #include "larrecond/LArObjects/LArNDEventInput.h"
 #include "larrecond/LArObjects/TMSEventInput.h"
+#include "larrecond/LArObjects/TMSRecoEventInput.h"
 
 using namespace pandora;
 
@@ -173,7 +174,7 @@ void MainNDPandora::CreatePandoraTPCs()
 
         std::cout << "Creating TPCs for " << pandoraName << std::endl;
 
-        const NDGeometryHelper geometry(parameters.m_geomFileName, parameters.m_geomManagerName);
+        const NDGeometryHelper geometry(parameters.m_geomFileName, parameters.m_geomManagerName, parameters.m_geomLengthScale);
 
         // TPC name from the parameters
         const std::string tpcName = parameters.m_tpcName;
@@ -296,6 +297,8 @@ void MainNDPandora::ConfigureEventInputs()
 
         if (volType == NDParameters::VolType::LArND)
             pEventInput = new LArNDEventInput(pPandora, parameters, tpcGeom);
+        else if (volType == NDParameters::VolType::TMS && parameters.m_dataFormat == NDParameters::DataFormat::TMSRECOTRACK)
+            pEventInput = new TMSRecoEventInput(pPandora, parameters, tpcGeom);
         else if (volType == NDParameters::VolType::TMS)
             pEventInput = new TMSEventInput(pPandora, parameters, tpcGeom);
         else

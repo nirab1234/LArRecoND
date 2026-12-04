@@ -224,9 +224,9 @@ int main(int argc, char *argv[])
             PANDORA_THROW_RESULT_IF(STATUS_CODE_SUCCESS, !=, XmlHelper::ReadValue(instanceHandle, "Settings", settingsFile));
             NDPars.m_settingsFile = lar_content::LArFileHelper::FindFileInPath(settingsFile, "FW_SEARCH_PATH");
 
-            // Process any options that may have CLI overrides, otherwise use the XML values
-            NDPars.m_inputFileName = GetValue(cliOptions.inputFiles, instanceHandle, "InputFile", instanceName);
-            NDPars.m_geomFileName = GetValue(cliOptions.geometryFiles, instanceHandle, "GeomFile", instanceName);
+            // Process any options that may have CLI overrides, otherwise use the XML values : pass xmlHandle (the <pandora> level): GetValue looks up <instanceName> itself
+            NDPars.m_inputFileName = GetValue(cliOptions.inputFiles, xmlHandle, "InputFile", instanceName);
+            NDPars.m_geomFileName = GetValue(cliOptions.geometryFiles, xmlHandle, "GeomFile", instanceName);
 
             PANDORA_THROW_RESULT_IF(STATUS_CODE_SUCCESS, !=, XmlHelper::ReadValue(instanceHandle, "InputTree", NDPars.m_inputTreeName));
             PANDORA_THROW_RESULT_IF(STATUS_CODE_SUCCESS, !=, XmlHelper::ReadValue(instanceHandle, "GeomManager", NDPars.m_geomManagerName));
@@ -234,6 +234,12 @@ int main(int argc, char *argv[])
             PANDORA_THROW_RESULT_IF(STATUS_CODE_SUCCESS, !=, XmlHelper::ReadValue(instanceHandle, "LengthScale", NDPars.m_lengthScale));
             PANDORA_THROW_RESULT_IF(STATUS_CODE_SUCCESS, !=, XmlHelper::ReadValue(instanceHandle, "EnergyScale", NDPars.m_energyScale));
 
+	    
+	    // the geometry file's length unit, if not cm (an edep-sim geometry is in mm: 0.1)
+	    PANDORA_THROW_RESULT_IF_AND_IF(STATUS_CODE_SUCCESS, STATUS_CODE_NOT_FOUND, !=,XmlHelper::ReadValue(instanceHandle, "GeomLengthScale",NDPars.m_geomLengthScale));
+
+	    // TMSRECOTRACK input; one Pandora event per dune-tms slice instead of per spill
+	    PANDORA_THROW_RESULT_IF_AND_IF(STATUS_CODE_SUCCESS, STATUS_CODE_NOT_FOUND, !=,XmlHelper::ReadValue(instanceHandle, "EventPerSlice",NDPars.m_eventPerSlice));
             // This instance may have different reco options compared to the main one.
             std::string instanceRecoOption;
             if (XmlHelper::ReadValue(instanceHandle, "RecoOption", instanceRecoOption) == STATUS_CODE_SUCCESS)
@@ -258,7 +264,7 @@ int main(int argc, char *argv[])
             std::cout << "Settings file = " << NDPars.m_settingsFile << std::endl;
             std::cout << "VolType = " << NDPars.m_volType << ", DataFormat = " << NDPars.m_dataFormat << std::endl;
             std::cout << "Input file = " << NDPars.m_inputFileName << ", tree = " << NDPars.m_inputTreeName << std::endl;
-            std::cout << "Geometry file = " << NDPars.m_geomFileName << ", manager = " << NDPars.m_geomManagerName << std::endl;
+            std::cout << "Geometry file = " << NDPars.m_geomFileName << ", manager = " << NDPars.m_geomManagerName << ", geometry length scale =" << NDPars.m_geomLengthScale <<  std::endl;
             std::cout << "TPC volume name = " << NDPars.m_tpcName << std::endl;
             std::cout << "Length scale (cm) = " << NDPars.m_lengthScale << ", Energy scale (GeV) = " << NDPars.m_energyScale << std::endl;
 

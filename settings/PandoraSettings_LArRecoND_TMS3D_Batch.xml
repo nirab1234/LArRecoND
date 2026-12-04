@@ -1,0 +1,22 @@
+<pandora>
+    <!-- TMS, 3D track-hit input (DataFormat TMSRECOTRACK), batch (no event displays).
+         Step 1: only the pre-processing, which sorts the hits into lists; clustering and the cluster dump come in step 3. -->
+
+    <!-- GLOBAL SETTINGS -->
+    <IsMonitoringEnabled>false</IsMonitoringEnabled>
+    <ShouldDisplayAlgorithmInfo>false</ShouldDisplayAlgorithmInfo>
+    <SingleHitTypeClusteringMode>true</SingleHitTypeClusteringMode>
+
+    <!-- ALGORITHM SETTINGS -->
+    <algorithm type = "LArPreProcessingThreeD">
+        <OutputCaloHitListNameU>CaloHitListU</OutputCaloHitListNameU>
+        <OutputCaloHitListNameV>CaloHitListV</OutputCaloHitListNameV>
+        <OutputCaloHitListNameW>CaloHitListW</OutputCaloHitListNameW>
+        <OutputCaloHitListName3D>CaloHitList3D</OutputCaloHitListName3D>
+        <FilteredCaloHitListName>CaloHitList2D</FilteredCaloHitListName>
+        <CurrentCaloHitListReplacement>CaloHitList3D</CurrentCaloHitListReplacement>
+        <!-- TMS 3D hits are 3.6 x 3.6 cm: cell length scale 3.6 cm, above the LAr default limit of 3 cm -->
+        <MaxCellLengthScale>5.</MaxCellLengthScale>
+    </algorithm>
+
+</pandora>

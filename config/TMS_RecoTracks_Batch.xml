@@ -1,0 +1,34 @@
+<pandora>
+  <!-- TMS 3D track hits (DataFormat TMSRECOTRACK), batch run: all events, no event displays.
+       Reads the 3D hits of the dune-tms tracks (Reco_Tree TrackHitPos); Line_Candidates groups the slices into spills
+       and gives each track hit its truth. EventPerSlice: one Pandora event per dune-tms slice.
+       Pandora's clusters are written to TMSClusters_3D.root (LArTMSClusterDump); score them with tmsClusterValidation.C.
+       Paths are relative to the folder you run in, which must hold data/v3_tmsreco/ and data/geometry/. -->
+  <Main>
+    <Settings>PandoraSettings_LArRecoND_Main_NoDisplay.xml</Settings>
+    <Instances>TMS</Instances>
+    <EventsToProcess>-1</EventsToProcess>  <!-- -1: all events (554 slices with tracks) -->
+    <EventsToSkip>0</EventsToSkip>
+    <MaxNHits>-1</MaxNHits>
+    <MinNHits>2</MinNHits>
+    <RecoOption>AllHitsSliceNu</RecoOption>
+    <!-- Must stay Both (as in TMS.xml): it also registers the 3D (LArNDContent) algorithms the TMS settings use. -->
+    <ViewOption>Both</ViewOption>
+  </Main>
+  <TMS>
+    <VolType>TMS</VolType>
+    <Settings>PandoraSettings_LArRecoND_TMS3D_Batch.xml</Settings>
+    <InputFile>data/v3_tmsreco/MiniProdN5p3_NDComplex_FHC.tmsreco.full.sanddrift.v3.0000191.TMSRECO.root</InputFile>
+    <InputTree>Line_Candidates</InputTree>
+    <DataFormat>TMSRECOTRACK</DataFormat>
+    <!-- Made on dunegpvm07 with extractTMSGeometry.C from a MiniProdN5p3 edep-sim file; the TGeoManager is saved as "Default" -->
+    <GeomFile>data/geometry/TMS_geometry.root</GeomFile>
+    <GeomManager>Default</GeomManager>
+    <GeomLengthScale>0.1</GeomLengthScale>  <!-- the edep-sim geometry is in mm -->
+    <TPCName>volTMS</TPCName>
+    <LengthScale>0.1</LengthScale>
+    <EnergyScale>0.001</EnergyScale>
+    <RecoOption>AllHitsSliceCR</RecoOption>
+    <EventPerSlice>true</EventPerSlice>
+  </TMS>
+</pandora>

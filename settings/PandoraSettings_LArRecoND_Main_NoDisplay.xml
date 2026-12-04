@@ -1,0 +1,19 @@
+<pandora>
+    <!-- As PandoraSettings_LArRecoND_Main.xml, without the event displays, for batch running (no window, no "Press return").
+         Monitoring stays enabled: the daughter instances write their validation trees through it. -->
+
+    <!-- GLOBAL SETTINGS -->
+    <IsMonitoringEnabled>true</IsMonitoringEnabled>
+    <ShouldDisplayAlgorithmInfo>false</ShouldDisplayAlgorithmInfo>
+    <SingleHitTypeClusteringMode>true</SingleHitTypeClusteringMode>
+
+    <algorithm type = "LArCreateMainNDLists">
+        <OutputCaloHitListNameU>CaloHitListU</OutputCaloHitListNameU>
+        <OutputCaloHitListNameV>CaloHitListV</OutputCaloHitListNameV>
+        <OutputCaloHitListNameW>CaloHitListW</OutputCaloHitListNameW>
+        <OutputCaloHitListName3D>CaloHitList3D</OutputCaloHitListName3D>
+        <RecreatedPfoListName>MainPFOs</RecreatedPfoListName>
+        <RecreatedClusterListName>MainClusters</RecreatedClusterListName>
+        <RecreatedVertexListName>MainVertices</RecreatedVertexListName>
+    </algorithm>
+</pandora>
