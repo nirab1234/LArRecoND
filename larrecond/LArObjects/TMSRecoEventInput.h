@@ -164,6 +164,7 @@ private:
         int m_nOutsideSlices{0};    ///< Hits from slice 0 (not in any dune-tms slice)
         int m_nNoRecoHitMatch{0};   ///< Track hits without a matching RecoHit
         int m_nShared{0};           ///< Track hits whose RecoHit was already used by another track
+        int m_nReestimated{0};      ///< Track hits whose unmeasured coordinate was re-estimated from their track
         int m_nLinked{0};           ///< Hits linked to an MC particle
         int m_nNoTruth{0};          ///< Hits without truth
         int m_nTruthMismatch{0};    ///< Hits whose truth row does not name the same particle

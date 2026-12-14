@@ -240,6 +240,12 @@ int main(int argc, char *argv[])
 
 	    // TMSRECOTRACK input; one Pandora event per dune-tms slice instead of per spill
 	    PANDORA_THROW_RESULT_IF_AND_IF(STATUS_CODE_SUCCESS, STATUS_CODE_NOT_FOUND, !=,XmlHelper::ReadValue(instanceHandle, "EventPerSlice",NDPars.m_eventPerSlice));
+
+            // Optional, TMSRECOTRACK input: re-estimate each track hit unmeasured transverse coordinate from the
+            // measured coordinates of its own track (see TMSRecoEventInput)
+            PANDORA_THROW_RESULT_IF_AND_IF(STATUS_CODE_SUCCESS, STATUS_CODE_NOT_FOUND, !=,
+                XmlHelper::ReadValue(instanceHandle, "ReestimateTrackHits", NDPars.m_reestimateTrackHits));
+
             // This instance may have different reco options compared to the main one.
             std::string instanceRecoOption;
             if (XmlHelper::ReadValue(instanceHandle, "RecoOption", instanceRecoOption) == STATUS_CODE_SUCCESS)

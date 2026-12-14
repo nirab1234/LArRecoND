@@ -58,6 +58,7 @@ const float kMaxCoordinateMm{1.e5f};
 
 // RecoHitBarType values seen in the v3 files: 1 measures x, 0 measures y.
 const int kBarTypeMeasuresX{1};
+const int kBarTypeMeasuresY{0};
 
 // PDG code given to an interaction's MC neutrino when Truth_Info has no entry for it (FHC beam: numu).
 const int kFallbackNeutrinoPDG{14};
@@ -92,6 +93,68 @@ bool ConnectBranch(TTree *const pTree, const char *const name, T *const pAddress
 
     pTree->SetBranchStatus(name, 1);
     return (pTree->SetBranchAddress(name, pAddress) >= 0);
+}
+
+/**
+ *  @brief  A measured coordinate of a track along z: (z, coordinate) points in mm, sorted by z, one per z
+ */
+typedef std::vector<std::pair<float, float>> TrackProfile;
+
+/**
+ *  @brief  The profiles of one track's measured coordinates: x(z) from its x-measuring hits and y(z) from its y-measuring
+ *          hits. Several hits of one plane (same z) give their mean.
+ */
+void FillTrackProfiles(const float *const pos, const int *const barType, const int nHits, TrackProfile &xOfZ, TrackProfile &yOfZ)
+{
+    std::map<float, std::pair<double, int>> xSums, ySums; // z -> (sum, count)
+
+    for (int k = 0; k < nHits; ++k)
+    {
+        const float *const p(pos + 4 * k);
+
+        if (!std::isfinite(p[0]) || !std::isfinite(p[1]) || !std::isfinite(p[2]) || std::fabs(p[0]) > kMaxCoordinateMm ||
+            std::fabs(p[1]) > kMaxCoordinateMm)
+            continue;
+
+        if (kBarTypeMeasuresX == barType[k])
+        {
+            xSums[p[2]].first += p[0];
+            ++xSums[p[2]].second;
+        }
+        else if (kBarTypeMeasuresY == barType[k])
+        {
+            ySums[p[2]].first += p[1];
+            ++ySums[p[2]].second;
+        }
+    }
+
+    xOfZ.clear();
+    yOfZ.clear();
+
+    for (const auto &entry : xSums)
+        xOfZ.emplace_back(entry.first, static_cast<float>(entry.second.first / entry.second.second));
+
+    for (const auto &entry : ySums)
+        yOfZ.emplace_back(entry.first, static_cast<float>(entry.second.first / entry.second.second));
+}
+
+/**
+ *  @brief  Linear interpolation of a profile at z; outside the profile, the value at its nearest end
+ */
+float Interpolate(const TrackProfile &profile, const float z)
+{
+    if (z <= profile.front().first)
+        return profile.front().second;
+
+    if (z >= profile.back().first)
+        return profile.back().second;
+
+    const auto upper(std::upper_bound(profile.begin(), profile.end(), z,
+        [](const float value, const std::pair<float, float> &point) { return value < point.first; }));
+    const auto lower(upper - 1);
+    const float fraction((z - lower->first) / (upper->first - lower->first));
+
+    return lower->second + fraction * (upper->second - lower->second);
 }
 } // namespace
 
@@ -629,7 +692,8 @@ int TMSRecoEventInput::CreateCaloHits(int eventIndex, int startHitIndex) const
 
     std::cout << "TMSRecoEventInput: spill " << spill << ": " << m_spillEntries.at(eventIndex).size() << " slices, " << counts.m_nRead
               << " dune-tms track hits -> " << counts.m_n3D << " 3D CaloHits; skipped: " << counts.m_nShared << " shared with another track, "
-              << counts.m_nBadValue << " bad value; " << counts.m_nNoRecoHitMatch << " without a matching RecoHit" << std::endl;
+              << counts.m_nBadValue << " bad value; " << counts.m_nNoRecoHitMatch << " without a matching RecoHit; "
+                  << counts.m_nReestimated << " with a re-estimated coordinate" << std::endl;
 
     std::cout << "TMSRecoEventInput: spill " << spill << ": truth links " << counts.m_nLinked << ", no truth " << counts.m_nNoTruth
               << ", truth mismatch " << counts.m_nTruthMismatch << std::endl;
@@ -669,6 +733,16 @@ void TMSRecoEventInput::CreateThreeDHits(
     {
         const int nTrackHits(std::min(static_cast<int>(kMaxHitsPerTrack), tracks.m_nHits.at(iTrack)));
 
+        // Each track hit measures one transverse coordinate; dune-tms estimates the other. Optionally re-estimate it from
+        // this track's own measured coordinates of the other bar type, interpolated along z (median error 2.4-4.4 cm -> ~1 cm).
+        TrackProfile xOfZ, yOfZ;
+
+        if (m_parameters.m_reestimateTrackHits)
+        {
+            const std::size_t first(static_cast<std::size_t>(iTrack) * kMaxHitsPerTrack);
+            FillTrackProfiles(&tracks.m_pos.at(4 * first), &tracks.m_barType.at(first), nTrackHits, xOfZ, yOfZ);
+        }
+
         for (int k = 0; k < nTrackHits; ++k)
         {
             ++counts.m_nRead;
@@ -704,8 +778,23 @@ void TMSRecoEventInput::CreateThreeDHits(
                 continue;
             }
 
+            // The unmeasured coordinate: as dune-tms gives it, or re-estimated from the track (the measured one is unchanged,
+            // so the RecoHit match above is not affected)
+            float hitX(pos[0]), hitY(pos[1]);
+
+            if (kBarTypeMeasuresX == barType && !yOfZ.empty())
+            {
+                hitY = Interpolate(yOfZ, pos[2]);
+                ++counts.m_nReestimated;
+            }
+            else if (kBarTypeMeasuresY == barType && !xOfZ.empty())
+            {
+                hitX = Interpolate(xOfZ, pos[2]);
+                ++counts.m_nReestimated;
+            }
+
             // 3D hit at its TMS position: Pandora (x, y, z) = TMS (x, y, z) in cm, the same frame as the TPC box from the geometry
-            const pandora::CartesianVector position(ToPandoraFrame(pos[0], pos[1], pos[2], m_parameters.m_lengthScale));
+            const pandora::CartesianVector position(ToPandoraFrame(hitX, hitY, pos[2], m_parameters.m_lengthScale));
             const unsigned int layer((iRecoHit >= 0) ? static_cast<unsigned int>(buffers.m_plane.at(iRecoHit)) : 0u);
             // Cell (normal along Pandora z): cellSize0 along Pandora y, cellSize1 along x, thickness along z. With Pandora = TMS
             // frame that is bar pitch in y and x, and the scintillator thickness along the beam (z).
@@ -732,7 +821,7 @@ void TMSRecoEventInput::CreateThreeDHits(
 void TMSRecoEventInput::CreateHit(const pandora::CartesianVector &position, const pandora::HitType hitType, const float cellSize0Cm,
     const float cellSize1Cm, const float cellThicknessCm, const float energyGeV, const float timeNs, const unsigned int layer, const int hitAddress) const
 {
-    lar_content::LArCaloHitParameters caloHitParameters;
+    lar_content::LArHitParameters caloHitParameters;
     caloHitParameters.m_positionVector = position;
     caloHitParameters.m_expectedDirection = pandora::CartesianVector(0.f, 0.f, 1.f);
     caloHitParameters.m_cellNormalVector = pandora::CartesianVector(0.f, 0.f, 1.f);

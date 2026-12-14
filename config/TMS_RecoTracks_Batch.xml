@@ -30,5 +30,8 @@
     <EnergyScale>0.001</EnergyScale>
     <RecoOption>AllHitsSliceCR</RecoOption>
     <EventPerSlice>true</EventPerSlice>
+    <!-- Each track hit measures one transverse coordinate; dune-tms estimates the other (median error 2.4-4.4 cm).
+         true: re-estimate it from the track's own measured hits of the other bar type (median error 0.8-1.0 cm). -->
+    <ReestimateTrackHits>true</ReestimateTrackHits>
   </TMS>
 </pandora>

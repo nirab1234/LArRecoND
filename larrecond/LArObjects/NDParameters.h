@@ -87,6 +87,7 @@ public:
     float m_geomLengthScale; ///< The scaling factor to set the geometry file's lengths to cm (1 for a cm geometry, 0.1 for mm)
     float m_energyScale;     ///< The scaling factor to set all energies to GeV
     bool m_eventPerSlice; ///< TMSRECOTRACK input; one Pandora event per dune-tms slice (default= false: one per spill)
+    bool m_reestimateTrackHits; ///< TMSRECOTRACK input: re-estimate each track hit unmeasured coordinate from its track (default false)
 
     int m_nEventsToProcess; ///< The number of events to process (default all events)
     int m_nEventsToSkip;    ///< The number of events to skip
@@ -127,6 +128,7 @@ inline NDParameters::NDParameters() :
     m_geomLengthScale(1.f),
     m_energyScale(1.f),
     m_eventPerSlice(false),
+    m_reestimateTrackHits(false),
     m_nEventsToProcess(-1),
     m_nEventsToSkip(0),
     m_maxNHits(-1),
