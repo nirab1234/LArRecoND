@@ -86,7 +86,7 @@ int TMSEventInput::CreateCaloHits(int eventIndex, int startHitIndex) const
             std::cout << "TMSEventInput::CreateCaloHits: hit " << iHit << " is outside of TPC volume: (" << voxelX << ", " << voxelY << ", "
                       << voxelZ << ")" << std::endl;
 
-        const lar_content::LArCaloHitParameters caloHitParameters(this->MakeCaloHitParameters(voxelPos, voxelE, tpcID));
+        const lar_content::LArHitParameters caloHitParameters(this->MakeCaloHitParameters(voxelPos, voxelE, tpcID));
 
         // TODO: Add the MC link once the TMS truth information is read
         this->CreateVoxelCaloHits(caloHitParameters, voxelPos, hitCounter, nullptr);

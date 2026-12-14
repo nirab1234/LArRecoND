@@ -109,11 +109,11 @@ bool NDEventInput::ShouldDisplayInfo() const
 
 //------------------------------------------------------------------------------------------------------------------------------------------
 
-lar_content::LArCaloHitParameters NDEventInput::MakeCaloHitParameters(const pandora::CartesianVector &voxelPos, const float voxelE, const int tpcID) const
+lar_content::LArHitParameters NDEventInput::MakeCaloHitParameters(const pandora::CartesianVector &voxelPos, const float voxelE, const int tpcID) const
 {
     const float voxelWidth(m_parameters.m_voxelWidth);
 
-    lar_content::LArCaloHitParameters caloHitParameters;
+    lar_content::LArHitParameters caloHitParameters;
     caloHitParameters.m_positionVector = voxelPos;
     caloHitParameters.m_expectedDirection = pandora::CartesianVector(0.f, 0.f, 1.f);
     caloHitParameters.m_cellNormalVector = pandora::CartesianVector(0.f, 0.f, 1.f);
@@ -141,11 +141,11 @@ lar_content::LArCaloHitParameters NDEventInput::MakeCaloHitParameters(const pand
 
 //------------------------------------------------------------------------------------------------------------------------------------------
 
-void NDEventInput::CreateVoxelCaloHits(const lar_content::LArCaloHitParameters &caloHitParameters, const pandora::CartesianVector &voxelPos,
+void NDEventInput::CreateVoxelCaloHits(const lar_content::LArHitParameters &caloHitParameters, const pandora::CartesianVector &voxelPos,
     int &hitCounter, const MCLink *pMCLink) const
 {
     // Create a CaloHit for the main Pandora instance and a copy for this instance, with an optional MC link
-    const auto createCaloHit = [&](lar_content::LArCaloHitParameters hitParameters, const int hitID)
+    const auto createCaloHit = [&](lar_content::LArHitParameters hitParameters, const int hitID)
     {
         void *const pHitAddress = (void *)(static_cast<intptr_t>(hitID));
         hitParameters.m_pParentAddress = pHitAddress;
@@ -181,7 +181,7 @@ void NDEventInput::CreateVoxelCaloHits(const lar_content::LArCaloHitParameters &
 
         for (const auto &view : views)
         {
-            lar_content::LArCaloHitParameters viewParameters(caloHitParameters);
+            lar_content::LArHitParameters viewParameters(caloHitParameters);
             viewParameters.m_hitType = view.first;
             viewParameters.m_positionVector = pandora::CartesianVector(x0_cm, 0.f, view.second);
             createCaloHit(viewParameters, ++hitCounter);

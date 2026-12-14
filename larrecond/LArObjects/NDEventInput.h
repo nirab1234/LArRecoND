@@ -114,7 +114,7 @@ protected:
      *
      *  @return The CaloHit parameters
      */
-    lar_content::LArCaloHitParameters MakeCaloHitParameters(const pandora::CartesianVector &voxelPos, const float voxelE, const int tpcID) const;
+    lar_content::LArHitParameters MakeCaloHitParameters(const pandora::CartesianVector &voxelPos, const float voxelE, const int tpcID) const;
 
     /**
      *  @brief  Create the CaloHits for a voxel: a 3D hit (if enabled) and U, V and W view hits (if enabled).
@@ -125,7 +125,7 @@ protected:
      *  @param  hitCounter The running hit counter, which is incremented for each hit (or reserved 3D hit) made
      *  @param  pMCLink The MC link to set for each hit, or nullptr if there is no truth information
      */
-    void CreateVoxelCaloHits(const lar_content::LArCaloHitParameters &caloHitParameters, const pandora::CartesianVector &voxelPos,
+    void CreateVoxelCaloHits(const lar_content::LArHitParameters &caloHitParameters, const pandora::CartesianVector &voxelPos,
         int &hitCounter, const MCLink *pMCLink) const;
 
     /**
@@ -142,7 +142,7 @@ protected:
     TFile *m_pFile;
     TTree *m_pTree;
     int m_nEntries;
-    lar_content::LArCaloHitFactory m_LArCaloHitFactory;
+    lar_content::LArHitFactory m_LArCaloHitFactory;
 };
 
 } // namespace lar_nd_reco

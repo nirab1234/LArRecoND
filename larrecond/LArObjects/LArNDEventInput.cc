@@ -234,7 +234,7 @@ int LArNDEventInput::CreateCaloHits(int eventIndex, int startHitIndex) const
 
         const pandora::CartesianVector voxelPos(voxelX, voxelY, voxelZ);
         const int tpcID(m_tpcGeom.GetTPCNumber(voxelPos));
-        const lar_content::LArCaloHitParameters caloHitParameters(this->MakeCaloHitParameters(voxelPos, voxelE, tpcID));
+        const lar_content::LArHitParameters caloHitParameters(this->MakeCaloHitParameters(voxelPos, voxelE, tpcID));
 
         // Only used for truth
         long trackID{0};
