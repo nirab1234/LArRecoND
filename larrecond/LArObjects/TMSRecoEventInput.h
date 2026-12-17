@@ -20,6 +20,8 @@
 namespace lar_nd_reco
 {
 
+class TMSTruthMatcher;
+
 /**
  *  @brief  TMSRecoEventInput class
  *
@@ -31,11 +33,8 @@ namespace lar_nd_reco
  *  (Line_Candidates RecoHitPos: same slice, z, bar type and measured coordinate), which gives its energy, time and truth.
  *  A RecoHit shared by two tracks is used once.
  *
- *  Truth (from the "Truth_Spill" and "Truth_Info" trees of the same file):
- *   - one MCParticle per Truth_Spill particle, Pandora address = row index + 1;
- *   - one MC neutrino per interaction (VertexGlobalID), parent of that interaction's primaries;
- *   - each CaloHit is linked to its RecoHit's main contributing particle (RecoHitPrimaryParticleIndex),
- *     with weight = PrimaryTrueEnergy / (PrimaryTrueEnergy + OtherTrueEnergy).
+ *  Truth: TMSTruthMatcher (created with this input, when the TMS instance is set up) makes the MC particles of each spill
+ *  from Truth_Spill / Truth_Info and links each hit to its RecoHit's main true particle. It is used for validation only.
  *  Frame: the hits and MC particles are at their TMS positions, Pandora (x, y, z) = TMS (x, y, z), the frame of the TPC
  *  box from the geometry.
  */
@@ -57,7 +56,7 @@ public:
     virtual ~TMSRecoEventInput();
 
     /**
-     *  @brief  Create the MCParticles of one spill: a neutrino per interaction and the Truth_Spill particles
+     *  @brief  Create the MCParticles of one spill (see TMSTruthMatcher)
      *
      *  @param  eventIndex the event (spill) number
      */
@@ -97,11 +96,6 @@ private:
         std::vector<int> m_plane;                       ///< RecoHitPlane[nHits]
         std::vector<int> m_bar;                         ///< RecoHitBar[nHits]
         std::vector<int> m_barType;                     ///< RecoHitBarType[nHits]: 1 = x-measuring, 0 = y-measuring (v3 geometry)
-        std::vector<int> m_primaryParticleIndex;        ///< RecoHitPrimaryParticleIndex[nHits]: row in this spill's Truth_Spill entry
-        std::vector<int> m_primaryTrackId;              ///< RecoHitPrimaryTrackId[nHits]
-        std::vector<long long> m_primaryVertexGlobalId; ///< RecoHitPrimaryVertexGlobalId[nHits]
-        std::vector<float> m_primaryTrueEnergy;         ///< RecoHitPrimaryTrueEnergy[nHits] (MeV)
-        std::vector<float> m_otherTrueEnergy;           ///< RecoHitOtherTrueEnergy[nHits] (MeV)
     };
 
     /**
@@ -116,41 +110,6 @@ private:
         std::vector<float> m_pos;     ///< TrackHitPos[nTracks][200][4]: x, y, z (mm), t
         std::vector<int> m_barType;   ///< TrackHitBarType[nTracks][200]
         std::vector<float> m_energy;  ///< TrackHitEnergies[nTracks][200] (MeV)
-    };
-
-    /**
-     *  @brief  The branch buffers of the Truth_Spill tree (one entry per spill), plus what was created from them
-     */
-    struct TruthBuffers
-    {
-        int m_spillNo{-1};                       ///< SpillNo
-        int m_nTrueParticles{0};                 ///< nTrueParticles
-        std::vector<int> m_trackId;              ///< TrackId[n] (unique only within one interaction)
-        std::vector<int> m_parent;               ///< Parent[n]: TrackId of the parent, same interaction
-        std::vector<int> m_pdg;                  ///< PDG[n]
-        std::vector<long long> m_vertexGlobalId; ///< VertexGlobalID[n]: the interaction
-        std::unique_ptr<bool[]> m_isPrimary;     ///< IsPrimary[n] (bool array: std::vector<bool> has no data())
-        std::vector<float> m_visibleEnergy;      ///< TrueVisibleEnergy[n] (MeV)
-        std::vector<float> m_birthPosition;      ///< BirthPosition[n][4]: x, y, z (mm), t
-        std::vector<float> m_birthMomentum;      ///< BirthMomentum[n][4]: px, py, pz, E (MeV)
-        std::vector<float> m_deathPosition;      ///< DeathPosition[n][4]
-        std::vector<float> m_deathMomentum;      ///< DeathMomentum[n][4]
-
-        int m_loadedEvent{-1};                   ///< The Pandora event whose spill is loaded
-        int m_nLoaded{0};                        ///< Number of particles in the loaded spill
-        std::vector<char> m_created;             ///< For each particle: was its MCParticle created
-    };
-
-    /**
-     *  @brief  Per-interaction neutrino information, from Truth_Info (one entry per dune-tms slice)
-     */
-    struct NeutrinoInfo
-    {
-        int m_pdg{0};                      ///< NeutrinoPDG
-        float m_p4[4]{0.f, 0.f, 0.f, 0.f}; ///< NeutrinoP4: px, py, pz, E (MeV assumed)
-        float m_x4[4]{0.f, 0.f, 0.f, 0.f}; ///< NeutrinoX4: x, y, z (mm), t
-        bool m_isCC{false};                ///< IsCC
-        std::string m_interaction;         ///< Interaction (GENIE reaction string)
     };
 
     /**
@@ -169,11 +128,6 @@ private:
         int m_nNoTruth{0};          ///< Hits without truth
         int m_nTruthMismatch{0};    ///< Hits whose truth row does not name the same particle
     };
-
-    /**
-     *  @brief  Connect the truth trees (Truth_Spill, Truth_Info); without them the hits get no MC links
-     */
-    void SetUpTruth();
 
     /**
      *  @brief  Connect the Reco_Tree (TMSRECOTRACK mode)
@@ -197,7 +151,7 @@ private:
         float cellThicknessCm, float energyGeV, float timeNs, unsigned int layer, int hitAddress) const;
 
     /**
-     *  @brief  Link a created CaloHit to the main true particle of a RecoHit of the loaded slice
+     *  @brief  Link a created CaloHit to its RecoHit's main true particle (through TMSTruthMatcher) and count the result
      *
      *  @param  iRecoHit the RecoHit index in the loaded Line_Candidates entry
      *  @param  hitAddress the CaloHit's Pandora address
@@ -214,10 +168,7 @@ private:
     std::unique_ptr<TrackBuffers> m_tracks;                ///< Reco_Tree buffers
     std::map<std::pair<int, int>, long long> m_sliceToRecoEntry; ///< (SpillNo, SliceNo) -> Reco_Tree entry
 
-    TTree *m_pTruthTree;                                   ///< The Truth_Spill tree (owned by the file), nullptr if absent
-    std::unique_ptr<TruthBuffers> m_truth;                 ///< Truth_Spill buffers and the loaded spill's state
-    std::map<int, long long> m_spillToTruthEntry;          ///< SpillNo -> Truth_Spill entry
-    std::map<long long, NeutrinoInfo> m_neutrinoInfo;      ///< VertexGlobalID -> neutrino information (where Truth_Info has it)
+    std::unique_ptr<TMSTruthMatcher> m_truthMatcher;       ///< The MC particles and hit-MC links (validation only)
 };
 
 } // namespace lar_nd_reco
