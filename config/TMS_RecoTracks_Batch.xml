@@ -35,6 +35,6 @@
          true: re-estimate it from the track's own measured hits of the other bar type (median error 0.8-1.0 cm). -->
     <ReestimateTrackHits>true</ReestimateTrackHits>  <!-- RecoTree hit source only -->
     <!-- LineCandidates (default): each RecoHit's other coordinate from the paired line of the other bar type; RecoTree: dune-tms tracks -->
-    <TMSHitSource>RecoTree</TMSHitSource>
+    <TMSHitSource>LineCandidates</TMSHitSource>
   </TMS>
 </pandora>
