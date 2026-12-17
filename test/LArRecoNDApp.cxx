@@ -246,6 +246,10 @@ int main(int argc, char *argv[])
             PANDORA_THROW_RESULT_IF_AND_IF(STATUS_CODE_SUCCESS, STATUS_CODE_NOT_FOUND, !=,
                 XmlHelper::ReadValue(instanceHandle, "ReestimateTrackHits", NDPars.m_reestimateTrackHits));
 
+            // Optional, TMSRECOTRACK input: where the 3D hits come from, LineCandidates (default) or RecoTree (see TMSRecoEventInput)
+            PANDORA_THROW_RESULT_IF_AND_IF(STATUS_CODE_SUCCESS, STATUS_CODE_NOT_FOUND, !=,
+                XmlHelper::ReadValue(instanceHandle, "TMSHitSource", NDPars.m_tmsHitSource));
+
             // This instance may have different reco options compared to the main one.
             std::string instanceRecoOption;
             if (XmlHelper::ReadValue(instanceHandle, "RecoOption", instanceRecoOption) == STATUS_CODE_SUCCESS)

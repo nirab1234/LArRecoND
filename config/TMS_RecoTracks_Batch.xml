@@ -1,13 +1,14 @@
 <pandora>
-  <!-- TMS 3D track hits (DataFormat TMSRECOTRACK), batch run: all events, no event displays.
-       Reads the 3D hits of the dune-tms tracks (Reco_Tree TrackHitPos); Line_Candidates groups the slices into spills
-       and gives each track hit its truth. EventPerSlice: one Pandora event per dune-tms slice.
+  <!-- TMS 3D hits (DataFormat TMSRECOTRACK), batch run: all events, no event displays.
+       TMSHitSource LineCandidates: 3D hits from the Line_Candidates tree alone (RecoHits on paired x/y lines);
+       RecoTree: the 3D hits of the dune-tms tracks (Reco_Tree TrackHitPos), for comparison.
+       Truth (Truth_Spill, Truth_Info, per-RecoHit truth) is only used for the MC links. EventPerSlice: one Pandora event per dune-tms slice.
        Pandora's clusters are written to TMSClusters_3D.root (LArTMSClusterDump); score them with tmsClusterValidation.C.
        Paths are relative to the folder you run in, which must hold data/v3_tmsreco/ and data/geometry/. -->
   <Main>
     <Settings>PandoraSettings_LArRecoND_Main_NoDisplay.xml</Settings>
     <Instances>TMS</Instances>
-    <EventsToProcess>-1</EventsToProcess>  <!-- -1: all events (554 slices with tracks) -->
+    <EventsToProcess>-1</EventsToProcess>  <!-- -1: all events -->
     <EventsToSkip>0</EventsToSkip>
     <MaxNHits>-1</MaxNHits>
     <MinNHits>2</MinNHits>
@@ -32,6 +33,8 @@
     <EventPerSlice>true</EventPerSlice>
     <!-- Each track hit measures one transverse coordinate; dune-tms estimates the other (median error 2.4-4.4 cm).
          true: re-estimate it from the track's own measured hits of the other bar type (median error 0.8-1.0 cm). -->
-    <ReestimateTrackHits>true</ReestimateTrackHits>
+    <ReestimateTrackHits>true</ReestimateTrackHits>  <!-- RecoTree hit source only -->
+    <!-- LineCandidates (default): each RecoHit's other coordinate from the paired line of the other bar type; RecoTree: dune-tms tracks -->
+    <TMSHitSource>RecoTree</TMSHitSource>
   </TMS>
 </pandora>

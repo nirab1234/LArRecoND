@@ -19,6 +19,7 @@
 
 #include "larpandoracontent/LArObjects/LArCaloHit.h"
 
+#include "larrecond/LArObjects/TMSCoordinateFiller.h"
 #include "larrecond/LArObjects/TMSRecoEventInput.h"
 #include "larrecond/LArObjects/TMSTruthMatcher.h"
 
@@ -51,12 +52,11 @@ const float kScintillatorLambdaICm{77.07f};
 // Reco_Tree TrackHitPos holds at most this many hits per track: [nTracks][200][4]
 const std::size_t kMaxHitsPerTrack{200};
 
-// Track-hit coordinates beyond this are placeholders, not positions
-const float kMaxCoordinateMm{1.e5f};
-
-// RecoHitBarType values seen in the v3 files: 1 measures x, 0 measures y.
-const int kBarTypeMeasuresX{1};
-const int kBarTypeMeasuresY{0};
+// Conventions shared with the coordinate filler: bar types, and the limit beyond which a coordinate is a placeholder
+using lar_nd_reco::TMSCoordinateFiller;
+const float kMaxCoordinateMm{TMSCoordinateFiller::MAX_COORDINATE_MM};
+const int kBarTypeMeasuresX{TMSCoordinateFiller::BAR_TYPE_MEASURES_X};
+const int kBarTypeMeasuresY{TMSCoordinateFiller::BAR_TYPE_MEASURES_Y};
 
 /**
  *  @brief  Detector coordinates -> Pandora coordinates: Pandora (x, y, z) = TMS (x, y, z), scaled to cm (or GeV)
@@ -89,68 +89,6 @@ bool ConnectBranch(TTree *const pTree, const char *const name, T *const pAddress
     pTree->SetBranchStatus(name, 1);
     return (pTree->SetBranchAddress(name, pAddress) >= 0);
 }
-
-/**
- *  @brief  A measured coordinate of a track along z: (z, coordinate) points in mm, sorted by z, one per z
- */
-typedef std::vector<std::pair<float, float>> TrackProfile;
-
-/**
- *  @brief  The profiles of one track's measured coordinates: x(z) from its x-measuring hits and y(z) from its y-measuring
- *          hits. Several hits of one plane (same z) give their mean.
- */
-void FillTrackProfiles(const float *const pos, const int *const barType, const int nHits, TrackProfile &xOfZ, TrackProfile &yOfZ)
-{
-    std::map<float, std::pair<double, int>> xSums, ySums; // z -> (sum, count)
-
-    for (int k = 0; k < nHits; ++k)
-    {
-        const float *const p(pos + 4 * k);
-
-        if (!std::isfinite(p[0]) || !std::isfinite(p[1]) || !std::isfinite(p[2]) || std::fabs(p[0]) > kMaxCoordinateMm ||
-            std::fabs(p[1]) > kMaxCoordinateMm)
-            continue;
-
-        if (kBarTypeMeasuresX == barType[k])
-        {
-            xSums[p[2]].first += p[0];
-            ++xSums[p[2]].second;
-        }
-        else if (kBarTypeMeasuresY == barType[k])
-        {
-            ySums[p[2]].first += p[1];
-            ++ySums[p[2]].second;
-        }
-    }
-
-    xOfZ.clear();
-    yOfZ.clear();
-
-    for (const auto &entry : xSums)
-        xOfZ.emplace_back(entry.first, static_cast<float>(entry.second.first / entry.second.second));
-
-    for (const auto &entry : ySums)
-        yOfZ.emplace_back(entry.first, static_cast<float>(entry.second.first / entry.second.second));
-}
-
-/**
- *  @brief  Linear interpolation of a profile at z; outside the profile, the value at its nearest end
- */
-float Interpolate(const TrackProfile &profile, const float z)
-{
-    if (z <= profile.front().first)
-        return profile.front().second;
-
-    if (z >= profile.back().first)
-        return profile.back().second;
-
-    const auto upper(std::upper_bound(profile.begin(), profile.end(), z,
-        [](const float value, const std::pair<float, float> &point) { return value < point.first; }));
-    const auto lower(upper - 1);
-    const float fraction((z - lower->first) / (upper->first - lower->first));
-
-    return lower->second + fraction * (upper->second - lower->second);
-}
 } // namespace
 
 namespace lar_nd_reco
@@ -163,9 +101,11 @@ TMSRecoEventInput::TMSRecoEventInput(const pandora::Pandora *pPandora, const NDP
     m_spillNumbers{},
     m_maxHitsPerEntry{0},
     m_tpcVolumeId{tpcGeom.m_TPCs.empty() ? 0u : tpcGeom.m_TPCs.begin()->first},
+    m_useRecoTree{"RecoTree" == parameters.m_tmsHitSource},
     m_pRecoTree{nullptr},
     m_tracks{std::make_unique<TrackBuffers>()},
     m_sliceToRecoEntry{},
+    m_coordinateFiller{},
     m_truthMatcher{}
 {
     if (!m_pTree)
@@ -174,6 +114,9 @@ TMSRecoEventInput::TMSRecoEventInput(const pandora::Pandora *pPandora, const NDP
         m_nEntries = 0;
         return;
     }
+
+    if (!m_useRecoTree && "LineCandidates" != parameters.m_tmsHitSource)
+        std::cout << "TMSRecoEventInput: unknown TMSHitSource " << parameters.m_tmsHitSource << ", using LineCandidates" << std::endl;
 
     // 1. Group the tree entries (dune-tms slices) by spill: one Pandora event = one spill,
     //    so that the TMS events line up with the ND-LAr events, which are also spills.
@@ -240,17 +183,24 @@ TMSRecoEventInput::TMSRecoEventInput(const pandora::Pandora *pPandora, const NDP
               << (parameters.m_eventPerSlice ? " Pandora events, one per slice (slice 0 left out)" : " Pandora events, one per spill") << ", max "
               << m_maxHitsPerEntry << " hits per slice, TPC volume id " << m_tpcVolumeId << std::endl;
 
-    // 3. The hits: the 3D hits of the dune-tms tracks, from the Reco_Tree
-    if (!this->SetUpTrackHits())
+    // 3. The hit source: the Line_Candidates lines (default), or the dune-tms 3D tracks of the Reco_Tree (for comparison)
+    if (!m_useRecoTree)
+        m_coordinateFiller = std::make_unique<TMSCoordinateFiller>(m_pTree); // connects the Line_Candidates line branches
+
+    if (m_useRecoTree ? !this->SetUpTrackHits() : !m_coordinateFiller->IsAvailable())
     {
-        std::cout << "TMSRecoEventInput: TMSRECOTRACK needs the Reco_Tree; no hits will be made" << std::endl;
+        std::cout << "TMSRecoEventInput: " << (m_useRecoTree ? "the Reco_Tree" : "the Line_Candidates line branches")
+                  << " could not be used; no hits will be made" << std::endl;
         m_nEntries = 0;
         return;
     }
 
-    std::cout << "TMSRecoEventInput: TMSRECOTRACK mode: 3D hits from the dune-tms tracks (Reco_Tree TrackHitPos) only" << std::endl;
+    if (m_useRecoTree)
+        std::cout << "TMSRecoEventInput: hit source RecoTree: 3D hits from the dune-tms tracks (Reco_Tree TrackHitPos)" << std::endl;
+    else
+        std::cout << "TMSRecoEventInput: hit source LineCandidates: 3D hits from the RecoHits on paired x/y lines (Reco_Tree not used)" << std::endl;
 
-    // 4. EventPerSlice: keep only the slices that have dune-tms tracks. A slice without tracks gives an event with no hits,
+    // 4. EventPerSlice: keep only the slices that give 3D hits. A slice without hits gives an event with no hits,
     //    Pandora then never creates the hit lists and every algorithm fails (STATUS_CODE_NOT_INITIALIZED).
     if (parameters.m_eventPerSlice)
     {
@@ -260,14 +210,28 @@ TMSRecoEventInput::TMSRecoEventInput(const pandora::Pandora *pPandora, const NDP
         for (std::size_t iEvent = 0; iEvent < m_spillEntries.size(); ++iEvent)
         {
             const long long lineEntry(m_spillEntries.at(iEvent).front());
-            const auto recoIter(m_sliceToRecoEntry.find(std::make_pair(m_spillNumbers.at(iEvent), sliceOfEntry.at(lineEntry))));
+            bool hasHits(false);
 
-            if (m_sliceToRecoEntry.end() == recoIter)
-                continue;
+            if (m_useRecoTree)
+            {
+                const auto recoIter(m_sliceToRecoEntry.find(std::make_pair(m_spillNumbers.at(iEvent), sliceOfEntry.at(lineEntry))));
 
-            m_pRecoTree->GetEntry(recoIter->second);
+                if (m_sliceToRecoEntry.end() != recoIter)
+                {
+                    m_pRecoTree->GetEntry(recoIter->second);
+                    hasHits = (m_tracks->m_nTracks > 0);
+                }
+            }
+            else
+            {
+                m_pTree->GetEntry(lineEntry);
+                std::vector<TMSCoordinateFiller::FilledHit> hits;
+                TMSCoordinateFiller::SkipCounts skipped;
+                m_coordinateFiller->FillHits(buffers.m_nHits, buffers.m_pos.data(), buffers.m_barType.data(), hits, skipped);
+                hasHits = !hits.empty();
+            }
 
-            if (m_tracks->m_nTracks <= 0)
+            if (!hasHits)
                 continue;
 
             keptEntries.push_back(m_spillEntries.at(iEvent));
@@ -275,7 +239,7 @@ TMSRecoEventInput::TMSRecoEventInput(const pandora::Pandora *pPandora, const NDP
         }
 
         std::cout << "TMSRecoEventInput: " << keptEntries.size() << " of " << m_spillEntries.size()
-                  << " slices have dune-tms tracks: one Pandora event for each of them" << std::endl;
+                  << " slices give 3D hits: one Pandora event for each of them" << std::endl;
 
         m_spillEntries.swap(keptEntries);
         m_spillNumbers.swap(keptSpills);
@@ -358,17 +322,21 @@ int TMSRecoEventInput::CreateCaloHits(int eventIndex, int startHitIndex) const
 
     if (eventIndex < 0 || eventIndex >= static_cast<int>(m_spillEntries.size()))
     {
-        std::cout << "TMSRecoEventInput: event " << eventIndex << " out of range (" << m_spillEntries.size() << " spills)" << std::endl;
+        std::cout << "TMSRecoEventInput: event " << eventIndex << " out of range (" << m_spillEntries.size() << " events)" << std::endl;
         return hitCounter;
     }
 
     HitCounts counts;
-    std::set<std::pair<long long, int>> usedRecoHits; // RecoHits already given to a track hit in this spill
+    std::set<std::pair<long long, int>> usedRecoHits; // RecoTree: RecoHits already given to a track hit in this event
 
     for (const long long entry : m_spillEntries.at(eventIndex))
     {
-        m_pTree->GetEntry(entry); // this slice's RecoHits: energy, time and truth of the track hits
-        this->CreateThreeDHits(entry, usedRecoHits, hitCounter, counts);
+        m_pTree->GetEntry(entry); // this slice's RecoHits (and lines): positions, energy, time and truth
+
+        if (m_useRecoTree)
+            this->CreateThreeDHits(entry, usedRecoHits, hitCounter, counts);
+        else
+            this->CreateLineCandidateHits(hitCounter, counts);
     }
 
     const int spill(m_spillNumbers.at(eventIndex));
@@ -376,19 +344,77 @@ int TMSRecoEventInput::CreateCaloHits(int eventIndex, int startHitIndex) const
     if (m_parameters.m_eventPerSlice)
         std::cout << "TMSRecoEventInput: event " << eventIndex << " = spill " << spill << ", slice " << m_buffers->m_sliceNo << std::endl;
 
-    // Every track hit read is either created or counted as skipped
-    if (counts.m_nRead != counts.m_n3D + counts.m_nBadValue + counts.m_nShared)
-        throw pandora::StatusCodeException(pandora::STATUS_CODE_FAILURE);
+    if (m_useRecoTree)
+    {
+        // Every track hit read is either created or counted as skipped
+        if (counts.m_nRead != counts.m_n3D + counts.m_nBadValue + counts.m_nShared)
+            throw pandora::StatusCodeException(pandora::STATUS_CODE_FAILURE);
 
-    std::cout << "TMSRecoEventInput: spill " << spill << ": " << m_spillEntries.at(eventIndex).size() << " slices, " << counts.m_nRead
-              << " dune-tms track hits -> " << counts.m_n3D << " 3D CaloHits; skipped: " << counts.m_nShared << " shared with another track, "
-              << counts.m_nBadValue << " bad value; " << counts.m_nNoRecoHitMatch << " without a matching RecoHit; "
+        std::cout << "TMSRecoEventInput: spill " << spill << ": " << m_spillEntries.at(eventIndex).size() << " slices, " << counts.m_nRead
+                  << " dune-tms track hits -> " << counts.m_n3D << " 3D CaloHits; skipped: " << counts.m_nShared << " shared with another track, "
+                  << counts.m_nBadValue << " bad value; " << counts.m_nNoRecoHitMatch << " without a matching RecoHit; "
                   << counts.m_nReestimated << " with a re-estimated coordinate" << std::endl;
+    }
+    else
+    {
+        // Every RecoHit read is either created or counted as skipped
+        if (counts.m_nRead != counts.m_n3D + counts.m_nBadValue + counts.m_nNotOnLine + counts.m_nNoPartnerLine + counts.m_nOutsideSlices)
+            throw pandora::StatusCodeException(pandora::STATUS_CODE_FAILURE);
+
+        std::cout << "TMSRecoEventInput: spill " << spill << ": " << m_spillEntries.at(eventIndex).size() << " slices, " << counts.m_nRead
+                  << " RecoHits -> " << counts.m_n3D << " 3D CaloHits; skipped: " << counts.m_nNotOnLine << " on no line, "
+                  << counts.m_nNoPartnerLine << " on an unpaired line, " << counts.m_nOutsideSlices << " in slice 0, "
+                  << counts.m_nBadValue << " bad value" << std::endl;
+    }
 
     std::cout << "TMSRecoEventInput: spill " << spill << ": truth links " << counts.m_nLinked << ", no truth " << counts.m_nNoTruth
               << ", truth mismatch " << counts.m_nTruthMismatch << std::endl;
 
     return hitCounter;
+}
+
+//------------------------------------------------------------------------------------------------------------------------------------------
+
+void TMSRecoEventInput::CreateLineCandidateHits(int &hitCounter, HitCounts &counts) const
+{
+    const Buffers &buffers(*m_buffers);
+    counts.m_nRead += buffers.m_nHits;
+
+    // Slice 0 holds the hits dune-tms put in no slice: not used (as with the Reco_Tree, which has no tracks there)
+    if (0 == buffers.m_sliceNo)
+    {
+        counts.m_nOutsideSlices += buffers.m_nHits;
+        return;
+    }
+
+    // Each RecoHit measures x or y: the filler gives it the other one, from the dune-tms lines
+    std::vector<TMSCoordinateFiller::FilledHit> hits;
+    TMSCoordinateFiller::SkipCounts skipped;
+    m_coordinateFiller->FillHits(buffers.m_nHits, buffers.m_pos.data(), buffers.m_barType.data(), hits, skipped);
+    counts.m_nBadValue += skipped.m_nBadValue;
+    counts.m_nNotOnLine += skipped.m_nNotOnLine;
+    counts.m_nNoPartnerLine += skipped.m_nNoPartnerLine;
+
+    for (const TMSCoordinateFiller::FilledHit &hit : hits)
+    {
+        const float energyGeV(buffers.m_energy.at(hit.m_iRecoHit) * m_parameters.m_energyScale);
+        const float timeNs(buffers.m_pos.at(4 * hit.m_iRecoHit + 3));
+
+        if (!std::isfinite(energyGeV) || energyGeV <= 0.f || !std::isfinite(timeNs))
+        {
+            ++counts.m_nBadValue;
+            continue;
+        }
+
+        // 3D hit at its TMS position: Pandora (x, y, z) = TMS (x, y, z) in cm. Cell: the bar pitch across (x and y), the
+        // scintillator thickness along the beam (z), as for the Reco_Tree hits.
+        const pandora::CartesianVector position(ToPandoraFrame(hit.m_x, hit.m_y, hit.m_z, m_parameters.m_lengthScale));
+        const unsigned int layer(static_cast<unsigned int>(buffers.m_plane.at(hit.m_iRecoHit)));
+        this->CreateHit(position, pandora::TPC_3D, kBarPitchCm, kBarPitchCm, kHitThicknessCm, energyGeV, timeNs, layer, ++hitCounter);
+        ++counts.m_n3D;
+
+        this->LinkToTruth(hit.m_iRecoHit, hitCounter, counts);
+    }
 }
 
 //------------------------------------------------------------------------------------------------------------------------------------------
@@ -425,12 +451,12 @@ void TMSRecoEventInput::CreateThreeDHits(
 
         // Each track hit measures one transverse coordinate; dune-tms estimates the other. Optionally re-estimate it from
         // this track's own measured coordinates of the other bar type, interpolated along z (median error 2.4-4.4 cm -> ~1 cm).
-        TrackProfile xOfZ, yOfZ;
+        TMSCoordinateFiller::TrackProfile xOfZ, yOfZ;
 
         if (m_parameters.m_reestimateTrackHits)
         {
             const std::size_t first(static_cast<std::size_t>(iTrack) * kMaxHitsPerTrack);
-            FillTrackProfiles(&tracks.m_pos.at(4 * first), &tracks.m_barType.at(first), nTrackHits, xOfZ, yOfZ);
+            TMSCoordinateFiller::FillTrackProfiles(&tracks.m_pos.at(4 * first), &tracks.m_barType.at(first), nTrackHits, xOfZ, yOfZ);
         }
 
         for (int k = 0; k < nTrackHits; ++k)
@@ -474,12 +500,12 @@ void TMSRecoEventInput::CreateThreeDHits(
 
             if (kBarTypeMeasuresX == barType && !yOfZ.empty())
             {
-                hitY = Interpolate(yOfZ, pos[2]);
+                hitY = TMSCoordinateFiller::Interpolate(yOfZ, pos[2]);
                 ++counts.m_nReestimated;
             }
             else if (kBarTypeMeasuresY == barType && !xOfZ.empty())
             {
-                hitX = Interpolate(xOfZ, pos[2]);
+                hitX = TMSCoordinateFiller::Interpolate(xOfZ, pos[2]);
                 ++counts.m_nReestimated;
             }
 

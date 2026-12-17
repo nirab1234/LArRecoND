@@ -88,6 +88,7 @@ public:
     float m_energyScale;     ///< The scaling factor to set all energies to GeV
     bool m_eventPerSlice; ///< TMSRECOTRACK input; one Pandora event per dune-tms slice (default= false: one per spill)
     bool m_reestimateTrackHits; ///< TMSRECOTRACK input: re-estimate each track hit unmeasured coordinate from its track (default false)
+    std::string m_tmsHitSource; ///< TMSRECOTRACK input: LineCandidates (default, paired Line_Candidates lines) or RecoTree (dune-tms 3D tracks)
 
     int m_nEventsToProcess; ///< The number of events to process (default all events)
     int m_nEventsToSkip;    ///< The number of events to skip
@@ -129,6 +130,7 @@ inline NDParameters::NDParameters() :
     m_energyScale(1.f),
     m_eventPerSlice(false),
     m_reestimateTrackHits(false),
+    m_tmsHitSource("LineCandidates"),
     m_nEventsToProcess(-1),
     m_nEventsToSkip(0),
     m_maxNHits(-1),
